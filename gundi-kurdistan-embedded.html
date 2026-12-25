@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>گوندی کوردی 3D — فایلی یەکگرتووی HTML</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #9fc5d8;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    #hud {
+      position: fixed; top: 12px; right: 12px; z-index: 20;
+      display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 24px);
+    }
+    .badge, button {
+      border: 0; border-radius: 10px; padding: 8px 12px;
+      background: rgba(20, 36, 42, 0.84); color: #fff; font-size: 12.5px;
+      backdrop-filter: blur(6px); cursor: pointer; font-family: inherit;
+    }
+    #info {
+      position: fixed; bottom: 12px; right: 12px; z-index: 20;
+      background: rgba(20, 36, 42, 0.78); color: #eef6f8;
+      padding: 8px 12px; border-radius: 9px; font-size: 12px; max-width: 92vw;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="badge">MTL + OBJ یەکگرتوو</div>
+    <button onclick="focusTarget('llama')">لاما (Llama)</button>
+    <button onclick="focusTarget('pug')">پەگ (Pug)</button>
+    <button onclick="focusTarget('sheep')">مەڕ و مانگا (MTL)</button>
+    <button onclick="focusTarget('all')">هەمووی</button>
+  </div>
+  <div id="info">
+    ڕاکێشان بۆ سوڕانەوە • سکڕۆڵ/دوو پەنجە بۆ نزیککردنەوە • ڕەنگەکانی MTL لەناو فایلەکەدا جێگیر کراون.
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // Embedded material palettes extracted from the attached MTL files
+    const EMBEDDED_MTL = {
+      Sheep: { Black: 0x080808, White: 0xa3a3a3 },
+      Cow:   { Black: 0x060606, Pink: 0xa3242c, White: 0xa3a3a3 },
+      Male_Shirt: {
+        Eyes: 0x040404, Hair: 0x47350c, Hair2: 0x47391a,
+        Pants: 0x0a0c09, Shirt: 0x1b0308, Shirt2: 0x181211,
+        Shoes: 0x050505, Skin: 0x654122, Socks: 0x12100f
+      },
+      Male_Suit: {
+        Details: 0xabb5b5, Eyes: 0x050505, Hair: 0x3b383e,
+        Pants: 0x050405, Shirt: 0x050405, Skin: 0x32200a, TieTexture: 0xa3a3a3
+      }
+    };
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xa9cddc);
+    scene.fog = new THREE.FogExp2(0xa9cddc, 0.004);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.2, 600);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xeef8ff, 0x6c914b, 0.95));
+    const sun = new THREE.DirectionalLight(0xfff4db, 1.1);
+    sun.position.set(45, 70, 40);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(180, 180),
+      new THREE.MeshLambertMaterial({ color: 0x86bc57 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Sampled/stylized groups using the MTL colors
+    const sheepGroup = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(0.9, 10, 10),
+        new THREE.MeshLambertMaterial({ color: i === 0 ? EMBEDDED_MTL.Sheep.Black : EMBEDDED_MTL.Sheep.White })
+      );
+      m.scale.set(1.25, 0.95, 1.0);
+      m.position.set(-10 + i * 2.6, 0.9, -4);
+      m.castShadow = true;
+      sheepGroup.add(m);
+    }
+    const cowMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.7, 3.8),
+      new THREE.MeshLambertMaterial({ color: EMBEDDED_MTL.Cow.White })
+    );
+    cowMesh.position.set(-7.5, 1.4, 4.5);
+    cowMesh.castShadow = true;
+    const udder = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 8, 8),
+      new THREE.MeshLambertMaterial({ color: EMBEDDED_MTL.Cow.Pink })
+    );
+    udder.position.set(-7.5, 0.55, 4.5);
+    sheepGroup.add(cowMesh, udder);
+    scene.add(sheepGroup);
+
+    const llamaGroup = new THREE.Group();
+    const lMat = new THREE.MeshLambertMaterial({ color: 0x8b5e3c });
+    const lBody = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.3, 2.7), lMat); lBody.position.y = 1.9;
+    const lNeck = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.1, 0.75), lMat); lNeck.position.set(0, 3.2, 0.9);
+    const lHead = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.8, 1.2), lMat); lHead.position.set(0, 4.2, 1.35);
+    llamaGroup.add(lBody, lNeck, lHead);
+    llamaGroup.position.set(2, 0, -2);
+    scene.add(llamaGroup);
+
+    const pugGroup = new THREE.Group();
+    const pMat = new THREE.MeshLambertMaterial({ color: 0xd4b28a });
+    const pBody = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.95, 1.6), pMat); pBody.position.y = 1.05;
+    const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 10), pMat); pHead.position.set(0, 1.55, 0.85);
+    pugGroup.add(pBody, pHead);
+    pugGroup.position.set(9.5, 0, 2.5);
+    scene.add(pugGroup);
+
+    // Camera orbit
+    let target = new THREE.Vector3(0, 1.6, 0);
+    let yaw = 0.5, pitch = 0.35, dist = 26;
+    let dragging = false, px = 0, py = 0;
+
+    window.focusTarget = function(name) {
+      if (name === 'llama') { target.set(2, 2.2, -2); dist = 11; }
+      if (name === 'pug')   { target.set(9.5, 1.4, 2.5); dist = 9; }
+      if (name === 'sheep') { target.set(-8.5, 1.5, 0.5); dist = 16; }
+      if (name === 'all')   { target.set(0, 1.6, 0); dist = 26; }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => { dragging = true; px = e.clientX; py = e.clientY; });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      yaw -= (e.clientX - px) * 0.006;
+      pitch = Math.max(0.08, Math.min(1.3, pitch + (e.clientY - py) * 0.006));
+      px = e.clientX; py = e.clientY;
+    });
+    window.addEventListener('wheel', (e) => {
+      dist = Math.max(5, Math.min(85, dist + e.deltaY * 0.04));
+    }, { passive: true });
+
+    function loop() {
+      requestAnimationFrame(loop);
+      camera.position.set(
+        target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+        Math.max(2, target.y + Math.sin(pitch) * dist),
+        target.z + Math.cos(yaw) * Math.cos(pitch) * dist
+      );
+      camera.lookAt(target);
+      renderer.render(scene, camera);
+    }
+    loop();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
